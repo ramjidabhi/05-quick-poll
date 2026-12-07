@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuickPoll - Realtime Polling</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen py-10 px-4 font-sans">
+  <div class="max-w-2xl mx-auto space-y-6">
+    <!-- Header -->
+    <div class="flex items-center justify-between bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          <span>🗳️</span> QuickPoll
+        </h1>
+        <p class="text-xs text-slate-400 mt-1">PHP 8.2 (Apache) + MySQL Database</p>
+      </div>
+      <span class="px-3 py-1 bg-purple-500/10 text-purple-400 border border-purple-500/20 rounded-full text-xs font-semibold">
+        Port 8005
+      </span>
+    </div>
+
+    <!-- Create Poll Card -->
+    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+      <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-4">Create New Poll</h2>
+      <form id="pollForm" class="space-y-3">
+        <input type="text" id="pollQuestion" placeholder="Ask a question..." required
+          class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-purple-500" />
+        <div id="optionsContainer" class="space-y-2">
+          <input type="text" class="opt-input w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-purple-500" placeholder="Option 1" required />
+          <input type="text" class="opt-input w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-purple-500" placeholder="Option 2" required />
+        </div>
+        <div class="flex items-center gap-3 pt-1">
+          <button type="button" onclick="addOptionField()" class="text-xs text-purple-400 hover:text-purple-300 font-medium">
+            + Add Another Option
+          </button>
+        </div>
+        <button type="submit"
+          class="w-full bg-purple-600 hover:bg-purple-500 text-white font-medium text-sm py-2.5 rounded-xl transition shadow-lg shadow-purple-600/20">
+          Publish Poll
+        </button>
+      </form>
+    </div>
+
+    <!-- Active Polls Feed -->
+    <div class="space-y-4">
+      <div class="flex items-center justify-between px-1">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Active Polls</h2>
+        <button onclick="loadPolls()" class="text-xs text-slate-400 hover:text-white">Refresh</button>
+      </div>
+      <div id="pollsList" class="space-y-4">
+        <!-- Rendered via JS -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function addOptionField() {
+      const container = document.getElementById('optionsContainer');
+      const count = container.querySelectorAll('.opt-input').length + 1;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'opt-input w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-purple-500';
+      input.placeholder = `Option ${count}`;
+      container.appendChild(input);
+    }
+
+    async function loadPolls() {
+      try {
+        const res = await fetch('/api.php?action=list');
+        const polls = await res.json();
+        const list = document.getElementById('pollsList');
+        list.innerHTML = '';
+
+        if (!Array.isArray(polls) || polls.length === 0) {
+          list.innerHTML = `<div class="p-8 text-center text-slate-500 bg-slate-900 border border-slate-800 rounded-2xl text-sm">No polls yet. Create one!</div>`;
+          return;
+        }
+
+        polls.forEach(poll => {
+          const card = document.createElement('div');
+          card.className = 'bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4';
+          
+          let optionsHtml = '';
+          const total = poll.total_votes || 0;
+
+          poll.options.forEach(opt => {
+            const pct = total > 0 ? Math.round((opt.votes / total) * 100) : 0;
+            optionsHtml += `
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-medium text-slate-200">${escapeHtml(opt.option_text)}</span>
+                  <span class="text-slate-400 font-mono">${opt.votes} votes (${pct}%)</span>
+                </div>
+                <div class="w-full bg-slate-950 h-3 rounded-full overflow-hidden flex items-center p-0.5 border border-slate-800">
+                  <div class="bg-purple-500 h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                </div>
+                <button onclick="vote(${opt.id})" class="text-[11px] text-purple-400 hover:text-purple-300 font-semibold uppercase tracking-wider py-0.5">
+                  Vote for this
+                </button>
+              </div>
+            `;
+          });
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 class="font-bold text-slate-100 text-base">${escapeHtml(poll.question)}</h3>
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono">
+                Total: ${total}
+              </span>
+            </div>
+            <div class="space-y-3 pt-1">
+              ${optionsHtml}
+            </div>
+          `;
+          list.appendChild(card);
+        });
+      } catch (err) {
+        console.error('Error fetching polls:', err);
+      }
+    }
+
+    async function vote(optionId) {
+      await fetch('/api.php?action=vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ option_id: optionId })
+      });
+      loadPolls();
+    }
+
+    document.getElementById('pollForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const question = document.getElementById('pollQuestion').value.trim();
+      const inputs = document.querySelectorAll('.opt-input');
+      const options = [];
+      inputs.forEach(i => {
+        if (i.value.trim()) options.push(i.value.trim());
+      });
+
+      if (!question || options.length < 2) {
+        alert('Please provide a question and at least 2 options.');
+        return;
+      }
+
+      await fetch('/api.php?action=create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, options })
+      });
+
+      document.getElementById('pollQuestion').value = '';
+      inputs.forEach(i => i.value = '');
+      loadPolls();
+    });
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.innerText = text;
+      return div.innerHTML;
+    }
+
+    loadPolls();
+  </script>
+</body>
+</html>

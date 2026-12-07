@@ -1,0 +1,3 @@
+# Optional monitoring packages (generated). The built-in fallback works without them.
+
+prometheus-client

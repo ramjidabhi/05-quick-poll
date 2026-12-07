@@ -1,0 +1,3 @@
+RewriteEngine On
+RewriteRule ^metrics/?$ metrics.php [L,QSA]
+RewriteRule ^$ index.html [L]
